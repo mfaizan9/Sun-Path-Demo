@@ -396,11 +396,11 @@
   }
 
   /* ======================================================================
-     Sky colour + shadow scaling (ported from DoInitAction.as)
+     Sky colour (ported from DoInitAction.as). The shadow is computed in
+     drawShadow() from the sun's altitude/azimuth.
      ====================================================================== */
   var SKY = "#84CBFF";  // 8702975 inner == outer colour
   var sky = { backInner: 100, backOuter: 80, frontInner: 10, frontOuter: 40 };
-  var shadow = { visible: false, scale: 0, alpha: 0 };
 
   // alpha ranges (day/night), verbatim
   var dayBackInner = 100, nightBackInner = 30, dayBackOuter = 80, nightBackOuter = 20;
@@ -414,20 +414,6 @@
     sky.backOuter = intensity * (dayBackOuter - nightBackOuter) + nightBackOuter;
     sky.frontInner = intensity * (dayFrontInner - nightFrontInner) + nightFrontInner;
     sky.frontOuter = intensity * (dayFrontOuter - nightFrontOuter) + nightFrontOuter;
-  }
-  function setShadow() {
-    var aa = sphere.sun._altaz;
-    if (aa.alt > 0) {
-      var maxscale = 400;
-      var newscale = 100 / Math.tan(DEG * aa.alt);
-      if (newscale > maxscale) newscale = maxscale;
-      if (aa.az < 90 || aa.az > 270) newscale = -newscale;
-      shadow.alpha = (maxscale - Math.abs(newscale)) * (100 / maxscale);
-      shadow.scale = newscale;
-      shadow.visible = true;
-    } else {
-      shadow.visible = false;
-    }
   }
 
   /* ======================================================================
@@ -570,40 +556,51 @@
     }
   }
 
+  // Stickman + shadow follow the working sibling sim (Sun Motion Demo): the
+  // observer stands UPRIGHT at the horizon-plane centre (feet at the origin),
+  // foreshortened vertically by cos(viewer altitude) so it stays planted on the
+  // tilting ground; the shadow is the same silhouette laid FLAT on the ground,
+  // pinned at the same feet and pointing away from the sun.
   function drawStickman() {
-    // Observer billboard at sphere centre, kept upright (see CONVERSION_NOTES).
-    // Vertical foreshortening tracks the view tilt so it reads as standing on
-    // the tilted ground.
     if (!imgStickman.complete || !imgStickman.naturalWidth) return;
-    var h = 34, w = h * (16.9 / 38.6);
-    var fore = 0.55 + 0.45 * Math.sin(sphere.phi); // subtle tilt response
-    ctx.save();
-    ctx.translate(0, 0);
-    ctx.scale(1, fore);
-    ctx.drawImage(imgStickman, -w / 2, -h, w, h);  // feet at centre
-    ctx.restore();
+    var scaleY = Math.max(Math.cos(sphere.phi), 0.12);   // squash as the disk tilts
+    var BASE = 34;
+    var w = BASE * imgStickman.naturalWidth / imgStickman.naturalHeight;
+    var h = BASE * scaleY;
+    ctx.drawImage(imgStickman, -w / 2, -h, w, h);        // feet at the origin
   }
 
   function drawShadow() {
-    if (!shadow.visible || !imgShadow.complete || !imgShadow.naturalWidth) return;
-    // Shadow lies along the projected north-south (u) axis; length and sign
-    // come from setShadow(); alpha fades as it lengthens (ported formula).
-    var c = sphere.c;
-    var ux = c.a0, uy = c.a3;                    // screen image of horizon "north" (1,0,0)
-    var ulen = Math.sqrt(ux * ux + uy * uy) || 1;
-    var dirx = ux / ulen, diry = uy / ulen;
-    var figure = 36;                              // shadow.svg ~ 37.6 tall
-    var len = figure * (shadow.scale / 100);      // signed length in stage px
-    var ang = Math.atan2(diry, dirx) + Math.PI / 2;
-    var w = figure * (15.9 / 37.6);
+    var aa = sphere.sun._altaz;
+    var alt = aa.alt;
+    if (alt < 1) return;                                 // sun at/below horizon: none
+    if (!imgShadow.complete || !imgShadow.naturalWidth) return;
+    var t = Math.tan(alt * DEG);
+    var a = 1 - 1 / (15 * t);                            // alpha (fades near noon)
+    if (a <= 0.03) return;
+    if (a > 0.6) a = 0.6;
+    var L = 0.5 / t;                                     // length grows as the sun lowers
+    if (L > 0.95) L = 0.95; else if (L < 0.07) L = 0.07;
+    var as = aa.az + 180;                                // shadow points away from the sun
+    // Map the silhouette flat onto the ground: feet (W/2,H) -> origin, head
+    // (W/2,0) -> the anti-sun ground point (length L), width along the
+    // perpendicular ground direction. This keeps the shadow attached to the feet
+    // and oriented correctly as the view rotates and the sun moves.
+    var img = imgShadow, W = img.naturalWidth, H = img.naturalHeight;
+    var tip = {}; WtoSz(parsePointInput({ az: as, alt: 0, r: L }), tip);
+    var across = {}; WtoSz(parsePointInput({ az: as + 90, alt: 0, r: 1 }), across);
+    var am = Math.hypot(across.x, across.y) || 1;
+    var figW = 13;                                       // shadow width in stage px
+    var wx = across.x / am * figW, wy = across.y / am * figW;
+    var lx = tip.x, ly = tip.y;
+    var A = wx / W, B = wy / W, C = -lx / H, D = -ly / H;
+    var E = -(A * (W / 2) + C * H), F = -(B * (W / 2) + D * H);
     ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, shadow.alpha / 100));
-    ctx.translate(0, 0);
-    ctx.rotate(ang);
-    var sy = len / figure;                         // signed vertical scale
-    ctx.scale(1, sy);
-    ctx.drawImage(imgShadow, -w / 2, -figure, w, figure);
+    ctx.globalAlpha = a;
+    ctx.transform(A, B, C, D, E, F);
+    ctx.drawImage(img, 0, 0, W, H);
     ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   function render() {
@@ -628,20 +625,19 @@
     drawGround();
     drawDirectionLabels();
 
-    // 4. shadow lies ON the ground surface (over the ground, under the figure)
-    drawShadow();
-
-    // 5. front sky bowl (near inner surface, faint)
+    // 4. front sky bowl (near inner surface, faint)
     fillSky("front", sky.frontInner, sky.frontOuter);
 
-    // 6. front circle arcs (clipped to near rim)
+    // 5. front circle arcs (clipped to near rim)
     ctx.save(); horizonClip("front"); ctx.clip();
     for (var j = 0; j < allCircles.length; j++) {
       strokePen(allCircles[j].front, allCircles[j].color, allCircles[j].alpha, allCircles[j].thick);
     }
     ctx.restore();
 
-    // 7. stickman + sun on top
+    // 6. objects on top (depth-ordered in the original): shadow, then the
+    //    figure standing over it, then the sun.
+    drawShadow();
     drawStickman();
     drawSun();
   }
@@ -672,7 +668,6 @@
     doA(); doM(); doB();
     sphere.sun._altaz = sunAltAz();
     setSkyColor();
-    setShadow();
     for (var i = 0; i < allCircles.length; i++) allCircles[i].update();
     render();
   }
@@ -823,30 +818,115 @@
     var y = (ev.clientY - rect.top) * (STAGE_H / rect.height) - CENTER_Y;
     return { x: x, y: y };
   }
-  var dragging = false, dragX = 0, dragY = 0, dragTheta = 0, dragPhi = 0;
+  // Two interaction targets share the canvas (matching the Sun Motion Demo):
+  //   - clicking/dragging the SUN moves it through the year (changes the day);
+  //   - clicking/dragging elsewhere on the SPHERE rotates the view.
+  // canvasFocus records which one the arrow keys drive after a click (and is
+  // toggled by Enter/Space for keyboard-only users).
+  var dragMode = null;          // null | 'view' | 'sun'  (active pointer drag)
+  var canvasFocus = "view";     // 'view' | 'sun'         (what arrow keys drive)
+  var dragX = 0, dragY = 0, dragTheta = 0, dragPhi = 0;
+
+  function sunVisible() { return sphere.sun._altaz && sphere.sun._altaz.alt > 0; }
+  function hitSun(p) {
+    if (!sunVisible()) return false;
+    var sp = {}; CtoSz(sphere.sun.p, sp);
+    var dx = p.x - sp.x, dy = p.y - sp.y;
+    return (dx * dx + dy * dy) <= 225 && sp.z > 0;   // within ~15px and in front
+  }
+
+  // Apply a day change: keep the sun's-path circle on the sun's declination,
+  // recompute, and refresh the date readout (no announcement — done on commit).
+  function applyDayChange() {
+    sunsPath.setParams({ ra: 0, dec: sphere.sun.dec, tilt: 0 });
+    recompute();
+    syncReadouts();
+    updateCanvasDesc();
+  }
+  function announceSun() {
+    announce("Sun on " + getDateString() + ". Declination " +
+      sphere.sun.dec.toFixed(1) + " degrees.");
+  }
+  // Drag the sun: pick the day whose (meridian) sun is closest to the cursor,
+  // with a small bias toward the current day so scrubbing stays continuous.
+  function sunDragToCursor(px, py) {
+    var raHours = sphere.sTime * 3.819718634205488;   // RA giving hour-angle 0
+    var cur = sphere.day, best = cur, bestScore = Infinity;
+    for (var d = 0; d < 365; d++) {
+      var dec = 23.5 * Math.sin(d * 0.01721420632103996);
+      var sp = {}; CtoSz(parsePointInput({ ra: raHours, dec: dec }), sp);
+      if (sp.z <= 0) continue;                         // behind the sphere
+      var dx = sp.x - px, dy = sp.y - py;
+      var dd = Math.abs(d - cur); if (dd > 182.5) dd = 365 - dd;
+      var score = dx * dx + dy * dy + dd * 0.05;
+      if (score < bestScore) { bestScore = score; best = d; }
+    }
+    setDay(best);
+    applyDayChange();
+  }
+  function moveDay(delta) {
+    setDay(((sphere.day + delta) % 365 + 365) % 365);
+    applyDayChange();
+    announceSun();
+  }
+
   canvas.addEventListener("pointerdown", function (ev) {
+    canvas.focus();                                    // clicking focuses for arrow keys
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
     var p = stageCoords(ev);
-    dragging = true; dragX = p.x; dragY = p.y;
-    dragTheta = sphere.theta; dragPhi = sphere.phi;
-    canvas.setPointerCapture(ev.pointerId);
+    if (hitSun(p)) {
+      dragMode = "sun"; canvasFocus = "sun";
+      if (animating) { elAnimate.checked = false; stopAnimate(); }
+    } else {
+      dragMode = "view"; canvasFocus = "view";
+      dragX = p.x; dragY = p.y; dragTheta = sphere.theta; dragPhi = sphere.phi;
+    }
+    ev.preventDefault();
   });
   canvas.addEventListener("pointermove", function (ev) {
-    if (!dragging) return;
     var p = stageCoords(ev);
-    setThetaPhi(RAD * (dragTheta - (p.x - dragX) / sphere.r),
-                RAD * (dragPhi + (p.y - dragY) / sphere.r));
-    recompute();
+    if (dragMode === "view") {
+      setThetaPhi(RAD * (dragTheta - (p.x - dragX) / sphere.r),
+                  RAD * (dragPhi + (p.y - dragY) / sphere.r));
+      recompute();
+    } else if (dragMode === "sun") {
+      sunDragToCursor(p.x, p.y);
+    } else {
+      canvas.style.cursor = hitSun(p) ? "move" : "grab";   // hint: sun vs rotate
+    }
   });
   function endDrag(ev) {
-    if (!dragging) return;
-    dragging = false;
+    var wasSun = dragMode === "sun";
+    if (dragMode) updateCanvasDesc();
+    dragMode = null;
     try { canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
-    updateCanvasDesc();
+    if (wasSun) announceSun();
   }
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", endDrag);
 
   canvas.addEventListener("keydown", function (ev) {
+    // SUN mode: arrow keys move the sun through the year
+    if (canvasFocus === "sun") {
+      if (animating) return;
+      var used = true;
+      switch (ev.key) {
+        case "ArrowLeft": case "ArrowDown": moveDay(-1); break;
+        case "ArrowRight": case "ArrowUp": moveDay(1); break;
+        case "PageDown": moveDay(-7); break;
+        case "PageUp": moveDay(7); break;
+        case "Home": setDay(0); applyDayChange(); announceSun(); break;
+        case "End": setDay(364); applyDayChange(); announceSun(); break;
+        case "Enter": case " ":
+          canvasFocus = "view";
+          announce("View rotation mode. Arrow keys rotate the diagram.");
+          break;
+        default: used = false;
+      }
+      if (used) ev.preventDefault();
+      return;
+    }
+    // VIEW mode: arrow keys rotate; Enter/Space switches to moving the sun
     var step = 5, handled = true;
     var thetaDeg = sphere.theta * RAD, phiDeg = sphere.phi * RAD;
     switch (ev.key) {
@@ -854,6 +934,16 @@
       case "ArrowRight": thetaDeg += step; break;
       case "ArrowUp": phiDeg += step; break;
       case "ArrowDown": phiDeg -= step; break;
+      case "Enter": case " ":
+        if (sunVisible()) {
+          canvasFocus = "sun";
+          announce("Sun control mode. Arrow keys move the sun by day. " +
+            "Press Enter to return to rotating the view.");
+        } else {
+          announce("The sun is below the horizon and cannot be moved right now.");
+        }
+        ev.preventDefault();
+        return;
       default: handled = false;
     }
     if (handled) {

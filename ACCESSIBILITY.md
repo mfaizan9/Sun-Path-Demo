@@ -16,7 +16,8 @@ testing with NVDA (Windows) and VoiceOver (macOS/iOS).
 | Latitude (slider) | native `<input type="range">` — Left/Down −0.1°, Right/Up +0.1°, PageUp/PageDown larger step, Home/End = −90 / +90 |
 | Latitude (type a value) | editable text field — type a number and press Enter (or Tab/click away). Accepts `41`, `23.5 S`, `-23.5`, `19.5° N`; out-of-range values clamp to ±90°, invalid input reverts. Stays in sync with the slider both ways. |
 | Animate | checkbox — Space toggles |
-| Rotate view | focus the diagram (Tab), then Arrow keys (Left/Right = azimuth, Up/Down = altitude, clamped 7–90°) |
+| Rotate view | focus the diagram (Tab or click the sphere), then Arrow keys (Left/Right = azimuth, Up/Down = altitude, clamped 7–90°) |
+| Move the sun (day of year) | click/drag the sun, or press Enter on the focused diagram to switch the arrow keys to the sun: Left/Down −1 day, Right/Up +1 day, PageUp/PageDown ±1 week, Home/End = ends of the year. Press Enter again to return to rotating the view. |
 | Reset / Help / About | masthead buttons (the component manages the dialog, focus trap, and Escape) |
 
 All controls are reachable in a logical tab order with a visible focus ring

@@ -128,19 +128,21 @@ input.sim-readout {
   align-items: center;
   gap: 0.6rem;
 }
+/* Swatches are small filled bars in the EXACT diagram line colours, with a thin
+   outline so the light ones stay visible on the white panel. The text label
+   always names the colour AND the feature, so colour is never the only signal. */
 .sim-swatch {
   display: inline-block;
   width: 2.25rem;
-  height: 0;
-  border-top-width: 0.28rem;
-  border-top-style: solid;
+  height: 0.34rem;
+  border-radius: 1px;
+  outline: 1px solid rgba(0, 0, 0, 0.22);
+  outline-offset: 0;
 }
-/* Colours mirror the original circle colours; the text label always names the
-   colour AND the feature, so colour is never the only signal. */
-.sim-swatch[data-key="equator"]  { border-top-color: #505050; }  /* "black"  */
-.sim-swatch[data-key="ecliptic"] { border-top-color: #ff5050; }  /* red      */
-.sim-swatch[data-key="sunpath"]  { border-top-color: #e6c200; } /* yellow (darkened for >=3:1 on white) */
-.sim-swatch[data-key="meridian"] { border-top-color: #9a9a9a; } /* gray, solid — matches the solid meridian line in the diagram */
+.sim-swatch[data-key="equator"]  { background: #505050; }  /* 5263440  "black" */
+.sim-swatch[data-key="ecliptic"] { background: #ff5050; }  /* 16732240 red     */
+.sim-swatch[data-key="sunpath"]  { background: #ffffc0; }  /* 16777152 yellow  */
+.sim-swatch[data-key="meridian"] { background: #c0c0c0; }  /* 12632256 gray — same as the diagram line */
 
 .sim-legend-text { font-size: 1.05rem; }
 .sim-legend-color { font-weight: bold; }

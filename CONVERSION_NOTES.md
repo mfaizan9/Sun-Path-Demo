@@ -61,6 +61,15 @@ meridian (gray).
 * Mouse behaviour `"simple drag"` (`4 CS Mouse.as`) → pointer drag on the canvas
   with the identical `setThetaAndPhi` offset math, **plus** an equivalent
   keyboard path (arrow keys) so the rotation is fully keyboard-operable.
+* **Added interaction (not in the Sun Paths source): a draggable sun.** Following
+  the sibling Sun Motion Demo, clicking/dragging the sun scrubs the day of year
+  (the day whose meridian sun is nearest the cursor, biased toward the current
+  day for continuity); clicking elsewhere on the sphere rotates the view. The
+  same split applies to the keyboard: after clicking the sun (or pressing Enter to
+  toggle), the arrow keys move the sun by day (Page = ±week, Home/End = year
+  ends); otherwise they rotate the view. The original only changed the day via the
+  animate checkbox; this is an additive convenience and does not alter the
+  physics, constants, or the sun's computed position.
 * `trace()` calls dropped; `updateAfterEvent()` → no-op.
 
 ## Exported assets reused as-is (not redrawn)
@@ -102,21 +111,30 @@ masthead loads.
    MathJax library and rule 5 forbids a CDN, so none is loaded. Screen readers
    are given the spoken word "degrees" (see ACCESSIBILITY.md). `klunlInitEqn()`
    is redefined to a no-op as the foundation expects.
-2. **Stickman billboard.** The observer figure is kept upright with a subtle
-   vertical foreshortening rather than porting the full `setOrientationType`
-   ("absolute") billboard matrix from `7 CS Objects.as`. This is purely cosmetic
-   (the figure's exact lean), affects no physics, and reads correctly at the
-   default and rotated views.
-3. **Shadow.** The shadow length/sign/alpha use the exact `setShadow()` formula;
-   its on-screen direction is the projected north–south (u) axis as in the
-   original. Minor sub-pixel differences in the stretched figure are possible.
-4. **Direction labels (N/E/S/W).** Drawn at the four cardinal points (azimuth
+2. **Stickman + shadow billboards.** Rendered with the same proven method as the
+   sibling **Sun Motion Demo** sim (rather than the full `setOrientationType`
+   billboard matrix, which produced a wrong, sheared figure):
+   * stickman — stands **upright** at the horizon-plane centre (feet at the
+     origin), foreshortened vertically by `cos(viewer altitude)` so it stays
+     planted as the disk tilts;
+   * shadow — the same silhouette mapped **flat onto the ground** by an affine
+     transform: feet pinned at the figure's feet, head at the anti-sun ground
+     point (azimuth `sun_az + 180`) a distance `L = 0.5/tan(alt)` away, width
+     along the perpendicular ground direction; alpha `= 1 − 1/(15·tan(alt))`,
+     hidden when the sun is at/below the horizon.
+   Because both are pinned at the same feet and projected through the same
+   horizon matrix, the shadow stays attached to the figure and points correctly
+   away from the sun as the view rotates and as the sun moves. (This is cleaner
+   and more correct than the Sun Paths source's own `setShadow`, which only let
+   the shadow point due north/south; for this demo the sun stays near the
+   meridian so the visible result is equivalent.)
+3. **Direction labels (N/E/S/W).** Drawn at the four cardinal points (azimuth
    0/90/180/270, alt 0) projected with the same horizon matrix as the source, so
    they rotate with the view. They are kept upright (not squished with the tilted
    plane) and given a contrasting outline for legibility — a deliberate
    accessibility choice over reproducing the original's flattened label glyphs.
    The cardinal directions are also spoken in the live diagram description.
-5. **Ground proportion.** The green horizon plane is drawn at its true size
+4. **Ground proportion.** The green horizon plane is drawn at its true size
    (radius r × r·sin φ, i.e. 2:1 at φ = 30°, matching the AS), so it occupies a
    little more of the dome than the reference screenshot appears to show. This
    follows the source geometry (Goal A) over the screenshot (Goal C).

@@ -41,9 +41,12 @@
           </div>
           <p id="canvas-desc" class="sr-only" aria-live="polite"></p>
           <p id="canvas-help" class="sr-only">
-            Interactive horizon diagram. Use the arrow keys to rotate the view of
-            the sky dome, or drag with the pointer. Use the latitude slider and the
-            animate control in the Settings panel to change the simulation.
+            Interactive horizon diagram. Drag the sphere, or use the arrow keys,
+            to rotate the view. Drag the sun to move it through the year, or press
+            Enter to switch the arrow keys to moving the sun (Page Up and Page Down
+            jump by a week; Home and End jump to the ends of the year). Press Enter
+            again to return to rotating the view. The latitude slider and the
+            animate control are in the Settings panel.
           </p>
         </div>
       </section>
@@ -51,6 +54,14 @@
       <!-- CONTROLS PANEL (right, narrow) -->
       <section class="panel sim-controls" aria-labelledby="settings-heading">
         <h2 id="settings-heading" class="panel__heading">Settings</h2>
+
+        <!-- Date readout — kept above the latitude control so it stays visible
+             with the diagram while animating (important in the mobile single
+             column, where controls stack below the diagram). -->
+        <p class="sim-date" id="date-string" aria-live="off">March 21</p>
+        <p class="sr-only" id="date-sr"></p>
+
+        <hr class="sim-rule">
 
         <fieldset class="control-fieldset">
           <legend class="control-fieldset__legend sr-only">Latitude and animation</legend>
@@ -75,12 +86,6 @@
             <label for="animate">animate</label>
           </div>
         </fieldset>
-
-        <hr class="sim-rule">
-
-        <!-- Date readout (large, centered) -->
-        <p class="sim-date" id="date-string" aria-live="off">March 21</p>
-        <p class="sr-only" id="date-sr"></p>
 
         <hr class="sim-rule">
 
